@@ -1,0 +1,1116 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Visor Dental DICOM — Carlos Postigo Emanuel</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+  <script src="https://unpkg.com/dicom-parser/dist/dicomParser.min.js"></script>
+  <style>
+    :root {
+      --bg: #080b14;
+      --surface: #0d1120;
+      --surface2: #131929;
+      --surface3: #1a2236;
+      --border: #1e2d4a;
+      --border2: #253550;
+      --accent: #00d4ff;
+      --accent2: #0099cc;
+      --accent-glow: rgba(0,212,255,0.15);
+      --green: #00ff88;
+      --orange: #ff9900;
+      --red: #ff4466;
+      --text: #e8f4ff;
+      --text-muted: #4a6a8a;
+      --text-dim: #7a9ab8;
+    }
+    * { margin:0; padding:0; box-sizing:border-box; }
+    body {
+      font-family: 'Inter', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* ─── HEADER ─── */
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 20px;
+      height: 52px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+      gap: 16px;
+    }
+    .hdr-left { display:flex; align-items:center; gap:12px; }
+    .logo-icon {
+      width: 34px; height: 34px;
+      background: linear-gradient(135deg, var(--accent), #0066aa);
+      border-radius: 8px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 18px;
+      box-shadow: 0 0 16px rgba(0,212,255,0.3);
+    }
+    .logo-text { font-size:15px; font-weight:700; color:var(--text); }
+    .logo-sub  { font-size:10px; color:var(--text-muted); margin-top:1px; }
+
+    .hdr-center { display:flex; align-items:center; gap:8px; flex:1; justify-content:center; }
+    .patient-tag {
+      background: var(--surface3);
+      border: 1px solid var(--border2);
+      border-radius: 20px;
+      padding: 4px 14px;
+      font-size: 12px;
+      color: var(--text-dim);
+    }
+    .patient-tag span { color: var(--accent); font-weight:600; }
+
+    .hdr-right { display:flex; gap:8px; align-items:center; }
+
+    .btn-primary {
+      padding: 7px 16px;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      border: none;
+      border-radius: 8px;
+      color: #000;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.2s;
+      font-family: 'Inter', sans-serif;
+    }
+    .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 4px 20px rgba(0,212,255,0.4); }
+
+    .btn-ghost {
+      padding: 6px 14px;
+      background: transparent;
+      border: 1px solid var(--border2);
+      border-radius: 8px;
+      color: var(--text-dim);
+      font-size: 12px;
+      cursor: pointer;
+      transition: all 0.2s;
+      font-family: 'Inter', sans-serif;
+    }
+    .btn-ghost:hover { border-color: var(--accent); color: var(--accent); }
+
+    /* ─── MAIN LAYOUT ─── */
+    .main {
+      display: flex;
+      flex: 1;
+      overflow: hidden;
+    }
+
+    /* ─── SIDEBAR ─── */
+    .sidebar {
+      width: 260px;
+      flex-shrink: 0;
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      overflow-y: auto;
+    }
+    .sidebar-section {
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--border);
+    }
+    .sidebar-title {
+      font-size: 9px;
+      font-weight: 700;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      margin-bottom: 12px;
+    }
+
+    /* ─── UPLOAD ZONE ─── */
+    #drop-zone {
+      border: 2px dashed var(--border2);
+      border-radius: 12px;
+      padding: 24px 16px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.3s;
+      margin: 16px;
+      background: var(--surface2);
+    }
+    #drop-zone:hover, #drop-zone.dragging {
+      border-color: var(--accent);
+      background: var(--accent-glow);
+      box-shadow: inset 0 0 20px rgba(0,212,255,0.05);
+    }
+    #drop-zone .dz-icon { font-size: 32px; margin-bottom: 10px; }
+    #drop-zone .dz-title { font-size: 13px; font-weight:600; color:var(--text); margin-bottom: 4px; }
+    #drop-zone .dz-sub   { font-size: 11px; color: var(--text-muted); }
+    #file-input { display:none; }
+
+    /* ─── SERIES LIST ─── */
+    .series-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background 0.15s;
+      margin-bottom: 2px;
+    }
+    .series-item:hover    { background: var(--surface3); }
+    .series-item.active   { background: rgba(0,212,255,0.1); border: 1px solid rgba(0,212,255,0.2); }
+    .series-thumb {
+      width: 38px; height: 38px;
+      background: var(--surface3);
+      border-radius: 6px;
+      display: flex; align-items:center; justify-content:center;
+      font-size: 18px;
+      flex-shrink: 0;
+      border: 1px solid var(--border2);
+    }
+    .series-info .s-name { font-size:12px; font-weight:600; color:var(--text); }
+    .series-info .s-count { font-size:10px; color:var(--text-muted); margin-top:2px; }
+
+    /* ─── CONTROLS ─── */
+    .control-group { margin-bottom: 14px; }
+    .control-label {
+      font-size: 11px;
+      color: var(--text-dim);
+      margin-bottom: 6px;
+      display: flex;
+      justify-content: space-between;
+    }
+    .control-label span { color: var(--accent); font-family: 'JetBrains Mono', monospace; font-size:10px; }
+
+    input[type=range] {
+      width: 100%;
+      accent-color: var(--accent);
+      height: 4px;
+      cursor: pointer;
+    }
+
+    /* ─── VIEWER AREA ─── */
+    .viewer-area {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      background: #000;
+      position: relative;
+    }
+
+    /* ─── TOOLBAR ─── */
+    .toolbar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 16px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .tool-btn {
+      width: 34px; height: 34px;
+      border-radius: 7px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      color: var(--text-dim);
+      font-size: 15px;
+      cursor: pointer;
+      display: flex; align-items:center; justify-content:center;
+      transition: all 0.15s;
+    }
+    .tool-btn:hover  { border-color: var(--accent); color: var(--accent); }
+    .tool-btn.active { background: rgba(0,212,255,0.15); border-color: var(--accent); color: var(--accent); }
+    .tool-sep { width: 1px; height: 24px; background: var(--border); margin: 0 4px; }
+    .tool-label { font-size: 10px; color: var(--text-muted); margin-right: 4px; }
+
+    /* ─── CANVAS WRAPPER ─── */
+    #canvas-container {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      overflow: hidden;
+      background: radial-gradient(ellipse at center, #040810 0%, #000 100%);
+    }
+
+    #dicom-canvas {
+      max-width: 100%;
+      max-height: 100%;
+      image-rendering: pixelated;
+      cursor: crosshair;
+    }
+
+    /* ─── OVERLAY INFO ─── */
+    .overlay-tl, .overlay-tr, .overlay-bl, .overlay-br {
+      position: absolute;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px;
+      color: rgba(0,212,255,0.7);
+      line-height: 1.7;
+      pointer-events: none;
+    }
+    .overlay-tl { top:12px; left:12px; }
+    .overlay-tr { top:12px; right:12px; text-align:right; }
+    .overlay-bl { bottom:12px; left:12px; }
+    .overlay-br { bottom:12px; right:12px; text-align:right; }
+
+    /* ─── SLICE BAR ─── */
+    .slice-bar {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 16px;
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .slice-label { font-size: 11px; color: var(--text-muted); white-space: nowrap; }
+    #slice-slider { flex: 1; accent-color: var(--accent); }
+    .slice-num {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      color: var(--accent);
+      min-width: 60px;
+      text-align: right;
+    }
+    .slice-nav { display:flex; gap:4px; }
+    .snav-btn {
+      width: 28px; height: 28px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: var(--text-dim);
+      font-size: 14px;
+      cursor: pointer;
+      display:flex; align-items:center; justify-content:center;
+      transition: all 0.15s;
+    }
+    .snav-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+    /* ─── EMPTY STATE ─── */
+    #empty-state {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+    }
+    .empty-icon { font-size: 72px; opacity: 0.15; }
+    .empty-title { font-size: 20px; font-weight: 700; color: var(--text-dim); }
+    .empty-sub   { font-size: 13px; color: var(--text-muted); text-align:center; max-width:320px; line-height:1.6; }
+
+    /* ─── METADATA PANEL ─── */
+    .meta-row {
+      display: flex;
+      justify-content: space-between;
+      padding: 4px 0;
+      border-bottom: 1px solid rgba(30,45,74,0.5);
+      font-size: 11px;
+    }
+    .meta-key   { color: var(--text-muted); }
+    .meta-value { color: var(--text-dim); font-family: 'JetBrains Mono', monospace; font-size:10px; max-width:130px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+    /* ─── LOADING ─── */
+    #loading-bar {
+      position: fixed;
+      top: 0; left: 0;
+      height: 2px;
+      background: linear-gradient(90deg, var(--accent), #fff, var(--accent));
+      width: 0%;
+      transition: width 0.3s;
+      z-index: 999;
+      box-shadow: 0 0 8px var(--accent);
+    }
+
+    /* ─── ZOOM INFO ─── */
+    #zoom-info {
+      position: absolute;
+      bottom: 50px; right: 12px;
+      background: rgba(13,17,32,0.8);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-size: 11px;
+      font-family: 'JetBrains Mono', monospace;
+      color: var(--accent);
+      pointer-events: none;
+    }
+
+    /* ─── RULER ─── */
+    #ruler-overlay {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+
+    /* ─── RESPONSIVE ─── */
+    @media (max-width: 768px) {
+      .sidebar { width: 200px; }
+    }
+  </style>
+</head>
+<body>
+
+<div id="loading-bar"></div>
+
+<!-- ═══ HEADER ═══ -->
+<header>
+  <div class="hdr-left">
+    <div class="logo-icon">🦷</div>
+    <div>
+      <div class="logo-text">DentalView</div>
+      <div class="logo-sub">Visor DICOM Dental</div>
+    </div>
+  </div>
+  <div class="hdr-center">
+    <div class="patient-tag">Paciente: <span id="patient-name-hdr">—</span></div>
+    <div class="patient-tag">Fecha: <span id="study-date-hdr">—</span></div>
+    <div class="patient-tag">Modalidad: <span id="modality-hdr">—</span></div>
+  </div>
+  <div class="hdr-right">
+    <button class="btn-ghost" onclick="exportCurrentSlice()">💾 Exportar slice</button>
+    <button class="btn-primary" onclick="document.getElementById('file-input').click()">📂 Cargar DICOM</button>
+  </div>
+</header>
+
+<!-- ═══ MAIN ═══ -->
+<div class="main">
+
+  <!-- ── SIDEBAR ── -->
+  <div class="sidebar">
+
+    <!-- Drop Zone -->
+    <div id="drop-zone" onclick="document.getElementById('file-input').click()">
+      <div class="dz-icon">🔬</div>
+      <div class="dz-title">Cargar archivos DICOM</div>
+      <div class="dz-sub">Arrastra archivos .dcm aquí<br/>o haz clic para seleccionar</div>
+    </div>
+    <input type="file" id="file-input" multiple accept=".dcm,application/dicom,*" />
+
+    <!-- Series -->
+    <div class="sidebar-section">
+      <div class="sidebar-title">Series cargadas</div>
+      <div id="series-list">
+        <div style="font-size:11px;color:var(--text-muted);text-align:center;padding:12px 0">
+          Sin series cargadas
+        </div>
+      </div>
+    </div>
+
+    <!-- Window/Level -->
+    <div class="sidebar-section">
+      <div class="sidebar-title">Ventana de visualización</div>
+      <div class="control-group">
+        <div class="control-label">Brillo (WL) <span id="wl-val">0</span></div>
+        <input type="range" id="wl-slider" min="-2000" max="3000" value="400" oninput="applyWindow()"/>
+      </div>
+      <div class="control-group">
+        <div class="control-label">Contraste (WW) <span id="ww-val">0</span></div>
+        <input type="range" id="ww-slider" min="1" max="4000" value="1500" oninput="applyWindow()"/>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
+        <button class="btn-ghost" style="font-size:10px;padding:4px 8px" onclick="presetBone()">🦴 Hueso</button>
+        <button class="btn-ghost" style="font-size:10px;padding:4px 8px" onclick="presetTissue()">🫀 Tejido</button>
+        <button class="btn-ghost" style="font-size:10px;padding:4px 8px" onclick="presetDefault()">⬛ Default</button>
+      </div>
+    </div>
+
+    <!-- Zoom -->
+    <div class="sidebar-section">
+      <div class="sidebar-title">Zoom y orientación</div>
+      <div class="control-group">
+        <div class="control-label">Zoom <span id="zoom-val">100%</span></div>
+        <input type="range" id="zoom-slider" min="50" max="500" value="100" oninput="applyZoom()"/>
+      </div>
+      <div style="display:flex;gap:6px;margin-top:8px">
+        <button class="btn-ghost" style="font-size:11px;padding:4px 10px;flex:1" onclick="rotate(-90)">↺ -90°</button>
+        <button class="btn-ghost" style="font-size:11px;padding:4px 10px;flex:1" onclick="rotate(90)">↻ +90°</button>
+        <button class="btn-ghost" style="font-size:11px;padding:4px 10px" onclick="flipH()">↔</button>
+      </div>
+    </div>
+
+    <!-- Metadata -->
+    <div class="sidebar-section">
+      <div class="sidebar-title">Metadatos DICOM</div>
+      <div id="meta-panel">
+        <div style="font-size:11px;color:var(--text-muted)">Carga un archivo para ver metadata</div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ── VIEWER ── -->
+  <div class="viewer-area">
+
+    <!-- Toolbar -->
+    <div class="toolbar">
+      <span class="tool-label">Herramienta:</span>
+      <button class="tool-btn active" id="tool-pan" title="Mover" onclick="setTool('pan')">✋</button>
+      <button class="tool-btn" id="tool-zoom" title="Zoom" onclick="setTool('zoom')">🔍</button>
+      <button class="tool-btn" id="tool-window" title="Brillo/Contraste" onclick="setTool('window')">☀️</button>
+      <div class="tool-sep"></div>
+      <button class="tool-btn" onclick="invertColors()" title="Invertir colores">🔄</button>
+      <button class="tool-btn" onclick="resetView()" title="Reset vista">⌂</button>
+      <div class="tool-sep"></div>
+      <span class="tool-label">Pseudocolor:</span>
+      <button class="tool-btn" onclick="setColormap('gray')" title="Escala de grises">⬛</button>
+      <button class="tool-btn" onclick="setColormap('hot')" title="Calor">🌡️</button>
+      <button class="tool-btn" onclick="setColormap('bone')" title="Hueso">🦴</button>
+      <button class="tool-btn" onclick="setColormap('cool')" title="Frío">🧊</button>
+    </div>
+
+    <!-- Canvas -->
+    <div id="canvas-container">
+      <!-- Empty state -->
+      <div id="empty-state">
+        <div class="empty-icon">🦷</div>
+        <div class="empty-title">Sin imágenes cargadas</div>
+        <div class="empty-sub">Haz clic en <strong style="color:var(--accent)">Cargar DICOM</strong> y selecciona todos los archivos de la carpeta <code style="color:var(--orange)">DICOM\DICOMRM</code></div>
+        <button class="btn-primary" style="margin-top:8px" onclick="document.getElementById('file-input').click()">📂 Seleccionar archivos</button>
+      </div>
+
+      <canvas id="dicom-canvas" style="display:none"></canvas>
+      <svg id="ruler-overlay"></svg>
+
+      <!-- Overlays -->
+      <div class="overlay-tl" id="ov-tl"></div>
+      <div class="overlay-tr" id="ov-tr"></div>
+      <div class="overlay-bl" id="ov-bl"></div>
+      <div class="overlay-br" id="ov-br"></div>
+
+      <div id="zoom-info" style="display:none"></div>
+    </div>
+
+    <!-- Slice Bar -->
+    <div class="slice-bar">
+      <span class="slice-label">🔢 Corte:</span>
+      <div class="slice-nav">
+        <button class="snav-btn" onclick="changeSlice(-10)">⏮</button>
+        <button class="snav-btn" onclick="changeSlice(-1)">◀</button>
+      </div>
+      <input type="range" id="slice-slider" min="0" max="0" value="0" oninput="goToSlice(parseInt(this.value))"/>
+      <div class="slice-nav">
+        <button class="snav-btn" onclick="changeSlice(1)">▶</button>
+        <button class="snav-btn" onclick="changeSlice(10)">⏭</button>
+      </div>
+      <div class="slice-num" id="slice-num">— / —</div>
+      <button class="btn-ghost" style="font-size:11px;padding:5px 10px" id="play-btn" onclick="togglePlay()">▶ Play</button>
+    </div>
+
+  </div>
+</div>
+
+<script>
+// ════════════════════════════════════════════════
+// STATE
+// ════════════════════════════════════════════════
+const state = {
+  slices: [],           // Array of {pixels, rows, cols, windowCenter, windowWidth, meta}
+  currentSlice: 0,
+  zoom: 1,
+  rotation: 0,
+  flipHorizontal: false,
+  inverted: false,
+  colormap: 'gray',
+  tool: 'pan',
+  panX: 0, panY: 0,
+  wl: 400, ww: 1500,
+  playing: false,
+  playInterval: null,
+  isDragging: false,
+  lastMouse: { x:0, y:0 },
+  series: {},           // { seriesUID: [slices...] }
+  activeSeries: null,
+};
+
+const canvas  = document.getElementById('dicom-canvas');
+const ctx     = canvas.getContext('2d');
+const loading = document.getElementById('loading-bar');
+
+// Auto load from server on load
+window.addEventListener('DOMContentLoaded', () => {
+  autoLoadFromServer();
+});
+
+async function autoLoadFromServer() {
+  setLoading(5);
+  try {
+    let response;
+    try {
+      response = await fetch('./series.json');
+      if (!response.ok) throw new Error('Static JSON not found');
+    } catch (e) {
+      response = await fetch('/api/series');
+    }
+    if (!response.ok) throw new Error('API error');
+    const seriesData = await response.json();
+    
+    const loadedSeries = {};
+    let totalSlices = 0;
+    
+    Object.keys(seriesData).forEach(key => {
+      totalSlices += seriesData[key].files.length;
+    });
+
+    if (totalSlices === 0) {
+      setLoading(0);
+      return;
+    }
+
+    let loadedCount = 0;
+    
+    // Sort keys so that series display consistently (e.g. CT3 first)
+    const sortedKeys = Object.keys(seriesData).sort((a, b) => {
+      // Prioritize CT3 since it has the most slices
+      if (a === 'CT3') return -1;
+      if (b === 'CT3') return 1;
+      return a.localeCompare(b, undefined, { numeric: true });
+    });
+
+    for (const key of sortedKeys) {
+      const s = seriesData[key];
+      loadedSeries[key] = { uid: key, desc: `Serie: ${key}`, slices: [] };
+      
+      // Load slices in chunks/sequentially
+      for (const relativePath of s.files) {
+        try {
+          const fileResp = await fetch('/' + relativePath.replace(/\\/g, '/'));
+          if (!fileResp.ok) continue;
+          const buf = await fileResp.arrayBuffer();
+          const data = new Uint8Array(buf);
+          const ds = dicomParser.parseDicom(data);
+          const slice = parseDicomDataset(ds, data);
+          if (slice) {
+            loadedSeries[key].slices.push(slice);
+          }
+        } catch (err) {
+          console.error('Error parsing slice', relativePath, err);
+        }
+        loadedCount++;
+        setLoading((loadedCount / totalSlices) * 100);
+      }
+      
+      // Sort slices in series
+      loadedSeries[key].slices.sort((a,b) => (a.meta.instanceNum||0) - (b.meta.instanceNum||0));
+    }
+
+    // Filter out empty series
+    const finalSeries = {};
+    Object.keys(loadedSeries).forEach(k => {
+      if (loadedSeries[k].slices.length > 0) {
+        finalSeries[k] = loadedSeries[k];
+      }
+    });
+
+    const seriesList = Object.values(finalSeries);
+    if (seriesList.length === 0) {
+      setLoading(0);
+      return;
+    }
+
+    state.series = finalSeries;
+    const activeUid = seriesList[0].uid;
+    state.slices = finalSeries[activeUid].slices;
+    state.currentSlice = 0;
+    state.panX = 0; state.panY = 0;
+    state.zoom = 1;
+    state.rotation = 0;
+
+    if (state.slices[0].meta.wc) { state.wl = state.slices[0].meta.wc; state.ww = state.slices[0].meta.ww; }
+    syncWLWW();
+
+    const slider = document.getElementById('slice-slider');
+    slider.max   = state.slices.length - 1;
+    slider.value = 0;
+    document.getElementById('empty-state').style.display = 'none';
+    canvas.style.display = 'block';
+
+    renderSeriesList(finalSeries);
+    updatePatientHeader(state.slices[0].meta);
+    renderSlice(0);
+    setLoading(100);
+    setTimeout(() => setLoading(0), 500);
+
+  } catch (e) {
+    console.error('Error auto-loading', e);
+    setLoading(0);
+  }
+}
+
+// ════════════════════════════════════════════════
+// FILE LOADING (Manual)
+// ════════════════════════════════════════════════
+document.getElementById('file-input').addEventListener('change', e => {
+  loadFiles(Array.from(e.target.files));
+});
+
+const dropZone = document.getElementById('drop-zone');
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('dragging'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragging'));
+dropZone.addEventListener('drop', e => {
+  e.preventDefault();
+  dropZone.classList.remove('dragging');
+  loadFiles(Array.from(e.dataTransfer.files));
+});
+
+async function loadFiles(files) {
+  if (!files.length) return;
+  setLoading(0);
+
+  // Filter DICOM files (try to parse all)
+  const slices = [];
+  const series = {};
+
+  for (let i = 0; i < files.length; i++) {
+    setLoading((i / files.length) * 100);
+    try {
+      const buf  = await files[i].arrayBuffer();
+      const data = new Uint8Array(buf);
+      const ds   = dicomParser.parseDicom(data);
+      const slice = parseDicomDataset(ds, data);
+      if (slice) {
+        slices.push(slice);
+        const uid = slice.meta.seriesUID || 'default';
+        if (!series[uid]) series[uid] = { uid, desc: slice.meta.seriesDesc || uid, slices:[] };
+        series[uid].slices.push(slice);
+      }
+    } catch(e) { /* skip non-DICOM */ }
+  }
+
+  if (!slices.length) {
+    alert('No se encontraron archivos DICOM válidos. Asegúrate de seleccionar los archivos dentro de la carpeta DICOMRM.');
+    setLoading(0);
+    return;
+  }
+
+  // Sort by instance number
+  slices.sort((a,b) => (a.meta.instanceNum||0) - (b.meta.instanceNum||0));
+  Object.values(series).forEach(s => {
+    s.slices.sort((a,b) => (a.meta.instanceNum||0) - (b.meta.instanceNum||0));
+  });
+
+  state.slices = slices;
+  state.series = series;
+  state.currentSlice = 0;
+  state.panX = 0; state.panY = 0;
+  state.zoom = 1;
+  state.rotation = 0;
+
+  // Auto WL/WW from first slice
+  if (slices[0].meta.wc) { state.wl = slices[0].meta.wc; state.ww = slices[0].meta.ww; }
+  document.getElementById('wl-slider').value = state.wl;
+  document.getElementById('ww-slider').value = state.ww;
+  document.getElementById('wl-val').textContent = state.wl;
+  document.getElementById('ww-val').textContent = state.ww;
+
+  // Update UI
+  const slider = document.getElementById('slice-slider');
+  slider.max   = slices.length - 1;
+  slider.value = 0;
+  document.getElementById('empty-state').style.display = 'none';
+  canvas.style.display = 'block';
+
+  renderSeriesList(series);
+  updatePatientHeader(slices[0].meta);
+  renderSlice(0);
+  setLoading(100);
+  setTimeout(() => setLoading(0), 500);
+}
+
+// ════════════════════════════════════════════════
+// DICOM PARSER
+// ════════════════════════════════════════════════
+function parseDicomDataset(ds, rawData) {
+  try {
+    const rows  = ds.uint16('x00280010');
+    const cols  = ds.uint16('x00280011');
+    if (!rows || !cols) return null;
+
+    const bitsAlloc  = ds.uint16('x00280100') || 16;
+    const bitsStored = ds.uint16('x00280101') || 16;
+    const pixelRep   = ds.uint16('x00280103') || 0; // 0=unsigned, 1=signed
+    const rescaleInt = parseFloat(ds.floatString('x00281052') || '0');
+    const rescaleSlp = parseFloat(ds.floatString('x00281053') || '1');
+    const samplesPerPx = ds.uint16('x00280002') || 1;
+
+    const wc = parseFloat(ds.floatString('x00281050') || '400');
+    const ww = parseFloat(ds.floatString('x00281051') || '1500');
+
+    // Pixel data
+    const pixelDataEl = ds.elements['x7fe00010'];
+    if (!pixelDataEl) return null;
+    const pixelOffset = pixelDataEl.dataOffset;
+    const pixelLen    = rows * cols * (bitsAlloc / 8) * samplesPerPx;
+    const pixelBuf    = rawData.buffer.slice(pixelOffset, pixelOffset + pixelLen);
+
+    let pixelArray;
+    if (bitsAlloc === 16) {
+      pixelArray = pixelRep === 1
+        ? new Int16Array(pixelBuf)
+        : new Uint16Array(pixelBuf);
+    } else if (bitsAlloc === 8) {
+      pixelArray = new Uint8Array(pixelBuf);
+    } else {
+      pixelArray = new Uint16Array(pixelBuf);
+    }
+
+    // Rescale to HU or real values
+    const pixels = new Float32Array(pixelArray.length);
+    for (let i = 0; i < pixelArray.length; i++) {
+      pixels[i] = pixelArray[i] * rescaleSlp + rescaleInt;
+    }
+
+    const getString = tag => { try { return ds.string(tag) || ''; } catch(e) { return ''; } };
+    const getInt    = tag => { try { return ds.intString(tag) || 0; } catch(e) { return 0; } };
+
+    return {
+      pixels, rows, cols,
+      meta: {
+        patientName:  getString('x00100010'),
+        patientDOB:   getString('x00100030'),
+        studyDate:    getString('x00080020'),
+        studyDesc:    getString('x00081030'),
+        seriesDesc:   getString('x0008103e'),
+        seriesUID:    getString('x0020000e'),
+        modality:     getString('x00080060'),
+        instanceNum:  getInt('x00200013'),
+        rows, cols,
+        sliceThick:   getString('x00500088') || getString('x00180050'),
+        pixelSpacing: getString('x00280030'),
+        wc, ww,
+        kvp:          getString('x00180060'),
+        institution:  getString('x00080080'),
+      }
+    };
+  } catch(e) { return null; }
+}
+
+// ════════════════════════════════════════════════
+// RENDER
+// ════════════════════════════════════════════════
+function renderSlice(idx) {
+  if (!state.slices.length) return;
+  idx = Math.max(0, Math.min(idx, state.slices.length - 1));
+  state.currentSlice = idx;
+
+  const s = state.slices[idx];
+  const { pixels, rows, cols } = s;
+
+  canvas.width  = cols;
+  canvas.height = rows;
+
+  const imageData = ctx.createImageData(cols, rows);
+  const data      = imageData.data;
+
+  const wl = state.wl;
+  const ww = state.ww;
+  const low  = wl - ww / 2;
+  const high = wl + ww / 2;
+
+  for (let i = 0; i < pixels.length; i++) {
+    let v = pixels[i];
+    // Window
+    if (v <= low)       v = 0;
+    else if (v >= high) v = 255;
+    else                v = ((v - low) / ww) * 255;
+
+    if (state.inverted) v = 255 - v;
+
+    const [r,g,b] = applyColormap(v);
+    const idx4 = i * 4;
+    data[idx4]   = r;
+    data[idx4+1] = g;
+    data[idx4+2] = b;
+    data[idx4+3] = 255;
+  }
+
+  ctx.putImageData(imageData, 0, 0);
+
+  // Apply transforms
+  applyCanvasTransform();
+
+  // Update UI
+  document.getElementById('slice-slider').value = idx;
+  document.getElementById('slice-num').textContent = `${idx+1} / ${state.slices.length}`;
+  document.getElementById('zoom-val').textContent = Math.round(state.zoom * 100) + '%';
+  document.getElementById('zoom-slider').value = Math.round(state.zoom * 100);
+  document.getElementById('zoom-info').style.display = 'block';
+  document.getElementById('zoom-info').textContent = Math.round(state.zoom * 100) + '%';
+
+  updateOverlays(s.meta, idx);
+}
+
+function applyCanvasTransform() {
+  const z = state.zoom;
+  canvas.style.transform = `
+    translate(${state.panX}px, ${state.panY}px)
+    scale(${z})
+    rotate(${state.rotation}deg)
+    scaleX(${state.flipHorizontal ? -1 : 1})
+  `;
+}
+
+// ════════════════════════════════════════════════
+// COLORMAPS
+// ════════════════════════════════════════════════
+function applyColormap(v) {
+  v = Math.max(0, Math.min(255, v));
+  switch(state.colormap) {
+    case 'hot': {
+      if (v < 85)       return [v * 3, 0, 0];
+      else if (v < 171) return [255, (v-85)*3, 0];
+      else              return [255, 255, (v-171)*3];
+    }
+    case 'bone': {
+      const f = v/255;
+      return [
+        Math.round((0.0+0.9*f)*255),
+        Math.round((0.0+0.9*f)*255),
+        Math.round((0.1+0.9*f)*255),
+      ];
+    }
+    case 'cool': {
+      return [v, 255-v, 255];
+    }
+    default: return [v, v, v];
+  }
+}
+
+// ════════════════════════════════════════════════
+// CONTROLS
+// ════════════════════════════════════════════════
+function applyWindow() {
+  state.wl = parseInt(document.getElementById('wl-slider').value);
+  state.ww = parseInt(document.getElementById('ww-slider').value);
+  document.getElementById('wl-val').textContent = state.wl;
+  document.getElementById('ww-val').textContent = state.ww;
+  renderSlice(state.currentSlice);
+}
+
+function applyZoom() {
+  state.zoom = parseInt(document.getElementById('zoom-slider').value) / 100;
+  applyCanvasTransform();
+  document.getElementById('zoom-val').textContent = Math.round(state.zoom*100) + '%';
+  document.getElementById('zoom-info').textContent = Math.round(state.zoom*100) + '%';
+}
+
+function rotate(deg) {
+  state.rotation = (state.rotation + deg) % 360;
+  applyCanvasTransform();
+}
+
+function flipH() {
+  state.flipHorizontal = !state.flipHorizontal;
+  applyCanvasTransform();
+}
+
+function invertColors() {
+  state.inverted = !state.inverted;
+  renderSlice(state.currentSlice);
+}
+
+function setColormap(cm) {
+  state.colormap = cm;
+  renderSlice(state.currentSlice);
+}
+
+function setTool(tool) {
+  state.tool = tool;
+  document.querySelectorAll('.tool-btn[id^=tool-]').forEach(b => b.classList.remove('active'));
+  const btn = document.getElementById('tool-' + tool);
+  if (btn) btn.classList.add('active');
+  canvas.style.cursor = tool === 'pan' ? 'grab' : tool === 'zoom' ? 'zoom-in' : 'crosshair';
+}
+
+function resetView() {
+  state.zoom = 1; state.panX = 0; state.panY = 0; state.rotation = 0; state.flipHorizontal = false;
+  document.getElementById('zoom-slider').value = 100;
+  applyCanvasTransform();
+}
+
+function presetBone()    { state.wl=300;  state.ww=1500; syncWLWW(); renderSlice(state.currentSlice); }
+function presetTissue()  { state.wl=50;   state.ww=400;  syncWLWW(); renderSlice(state.currentSlice); }
+function presetDefault() { state.wl=400;  state.ww=1500; syncWLWW(); renderSlice(state.currentSlice); }
+
+function syncWLWW() {
+  document.getElementById('wl-slider').value = state.wl;
+  document.getElementById('ww-slider').value = state.ww;
+  document.getElementById('wl-val').textContent = state.wl;
+  document.getElementById('ww-val').textContent = state.ww;
+}
+
+// ════════════════════════════════════════════════
+// SLICE NAVIGATION
+// ════════════════════════════════════════════════
+function goToSlice(idx) { renderSlice(idx); }
+
+function changeSlice(delta) {
+  const next = state.currentSlice + delta;
+  if (next >= 0 && next < state.slices.length) renderSlice(next);
+}
+
+function togglePlay() {
+  if (state.playing) {
+    clearInterval(state.playInterval);
+    state.playing = false;
+    document.getElementById('play-btn').textContent = '▶ Play';
+  } else {
+    state.playing = true;
+    document.getElementById('play-btn').textContent = '⏸ Pausa';
+    state.playInterval = setInterval(() => {
+      const next = (state.currentSlice + 1) % state.slices.length;
+      renderSlice(next);
+    }, 80);
+  }
+}
+
+// Keyboard navigation
+document.addEventListener('keydown', e => {
+  if (e.key === 'ArrowRight' || e.key === 'ArrowDown') changeSlice(1);
+  if (e.key === 'ArrowLeft'  || e.key === 'ArrowUp')   changeSlice(-1);
+  if (e.key === 'PageDown') changeSlice(10);
+  if (e.key === 'PageUp')   changeSlice(-10);
+  if (e.key === ' ') { e.preventDefault(); togglePlay(); }
+});
+
+// Scroll on canvas
+document.getElementById('canvas-container').addEventListener('wheel', e => {
+  e.preventDefault();
+  if (e.ctrlKey) {
+    state.zoom = Math.max(0.1, Math.min(5, state.zoom + (e.deltaY < 0 ? 0.1 : -0.1)));
+    document.getElementById('zoom-slider').value = Math.round(state.zoom * 100);
+    applyCanvasTransform();
+  } else {
+    changeSlice(e.deltaY > 0 ? 1 : -1);
+  }
+}, { passive: false });
+
+// Mouse drag for pan/window
+const cc = document.getElementById('canvas-container');
+cc.addEventListener('mousedown', e => {
+  state.isDragging = true;
+  state.lastMouse  = { x: e.clientX, y: e.clientY };
+  if (state.tool === 'pan') canvas.style.cursor = 'grabbing';
+});
+cc.addEventListener('mousemove', e => {
+  if (!state.isDragging) return;
+  const dx = e.clientX - state.lastMouse.x;
+  const dy = e.clientY - state.lastMouse.y;
+  state.lastMouse = { x: e.clientX, y: e.clientY };
+
+  if (state.tool === 'pan') {
+    state.panX += dx; state.panY += dy;
+    applyCanvasTransform();
+  } else if (state.tool === 'window') {
+    state.wl += dx * 2;
+    state.ww  = Math.max(1, state.ww + dy * 4);
+    syncWLWW();
+    renderSlice(state.currentSlice);
+  } else if (state.tool === 'zoom') {
+    state.zoom = Math.max(0.1, Math.min(5, state.zoom + dy * -0.005));
+    document.getElementById('zoom-slider').value = Math.round(state.zoom * 100);
+    applyCanvasTransform();
+  }
+});
+cc.addEventListener('mouseup',    () => { state.isDragging = false; if(state.tool==='pan') canvas.style.cursor='grab'; });
+cc.addEventListener('mouseleave', () => { state.isDragging = false; });
+
+// ════════════════════════════════════════════════
+// OVERLAYS
+// ════════════════════════════════════════════════
+function updateOverlays(meta, idx) {
+  const s = state.slices[idx];
+  document.getElementById('ov-tl').innerHTML =
+    `${meta.patientName || 'Paciente'}\n${meta.patientDOB ? 'DOB: ' + meta.patientDOB : ''}\n${meta.studyDesc || ''}`;
+  document.getElementById('ov-tr').innerHTML =
+    `${meta.modality || 'CT'}\n${meta.studyDate || ''}\n${meta.institution || ''}`;
+  document.getElementById('ov-bl').innerHTML =
+    `Corte: ${idx+1}/${state.slices.length}\nWL: ${state.wl}  WW: ${state.ww}\nZoom: ${Math.round(state.zoom*100)}%`;
+  document.getElementById('ov-br').innerHTML =
+    `${meta.rows}×${meta.cols} px\n${meta.pixelSpacing ? 'Px: ' + meta.pixelSpacing : ''}\n${meta.sliceThick ? 'Grosor: ' + meta.sliceThick + 'mm' : ''}`;
+}
+
+// ════════════════════════════════════════════════
+// SERIES LIST
+// ════════════════════════════════════════════════
+function renderSeriesList(series) {
+  const el = document.getElementById('series-list');
+  const icons = { CT:'🔬', MR:'🧲', OT:'📷', SC:'📸', DX:'🩻' };
+  el.innerHTML = Object.values(series).map((s, i) => `
+    <div class="series-item ${i===0?'active':''}" onclick="loadSeries('${s.uid}')">
+      <div class="series-thumb">${icons[s.slices[0]?.meta.modality] || '🔬'}</div>
+      <div class="series-info">
+        <div class="s-name">${s.desc || 'Serie ' + (i+1)}</div>
+        <div class="s-count">${s.slices.length} cortes · ${s.slices[0]?.meta.modality || 'DICOM'}</div>
+      </div>
+    </div>`).join('');
+
+  // Metadata panel
+  updateMetaPanel(Object.values(series)[0]?.slices[0]?.meta);
+}
+
+function loadSeries(uid) {
+  const s = state.series[uid];
+  if (!s) return;
+  state.slices = s.slices;
+  state.currentSlice = 0;
+  state.activeSeries = uid;
+  document.getElementById('slice-slider').max = s.slices.length - 1;
+  document.getElementById('slice-slider').value = 0;
+  document.querySelectorAll('.series-item').forEach(el => el.classList.remove('active'));
+  renderSlice(0);
+}
+
+function updateMetaPanel(meta) {
+  if (!meta) return;
+  const rows = [
+    ['Paciente',   meta.patientName],
+    ['Fecha estudio', meta.studyDate],
+    ['Modalidad',  meta.modality],
+    ['Descripción', meta.studyDesc],
+    ['kVp',        meta.kvp],
+    ['Institución', meta.institution],
+    ['Tamaño',     `${meta.rows}×${meta.cols}`],
+    ['Esp. pixel', meta.pixelSpacing],
+  ].filter(r => r[1]);
+  document.getElementById('meta-panel').innerHTML = rows.map(r =>
+    `<div class="meta-row"><span class="meta-key">${r[0]}</span><span class="meta-value" title="${r[1]}">${r[1]}</span></div>`
+  ).join('');
+  updatePatientHeader(meta);
+}
+
+function updatePatientHeader(meta) {
+  if (!meta) return;
+  document.getElementById('patient-name-hdr').textContent = meta.patientName || 'Desconocido';
+  document.getElementById('study-date-hdr').textContent   = meta.studyDate   || '—';
+  document.getElementById('modality-hdr').textContent     = meta.modality    || '—';
+}
+
+// ════════════════════════════════════════════════
+// EXPORT
+// ════════════════════════════════════════════════
+function exportCurrentSlice() {
+  const link = document.createElement('a');
+  link.download = `corte_${state.currentSlice+1}.png`;
+  link.href = canvas.toDataURL('image/png');
+  link.click();
+}
+
+// ════════════════════════════════════════════════
+// HELPERS
+// ════════════════════════════════════════════════
+function setLoading(pct) {
+  loading.style.width = pct + '%';
+  if (pct <= 0 || pct >= 100) setTimeout(() => loading.style.width = '0%', 400);
+}
+</script>
+</body>
+</html>
