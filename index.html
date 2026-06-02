@@ -582,7 +582,7 @@ async function autoLoadFromServer() {
       // Load slices in chunks/sequentially
       for (const relativePath of s.files) {
         try {
-          const fileResp = await fetch('/' + relativePath.replace(/\\/g, '/'));
+          const fileResp = await fetch('./' + relativePath.replace(/\\/g, '/'));
           if (!fileResp.ok) continue;
           const buf = await fileResp.arrayBuffer();
           const data = new Uint8Array(buf);
